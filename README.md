@@ -1,4 +1,4 @@
-# JSONL Deck Reviewer
+# DataGacha
 
 > 十万条数据，随机抽了三批。怎么又是你，42 号？
 
