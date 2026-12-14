@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deck Review · JSONL 数据质检</title>
+<script>
+  // Restore the palette before the first paint.
+  try { document.documentElement.dataset.theme = localStorage.getItem("deckTheme") || "mint"; }
+  catch { /* Storage may be disabled. */ }
+</script>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="cards" viewBox="0 0 24 24"><path d="m8 4 10-2 4 16-10 3zM6 7 2 8l4 14 3-1m5-14 1 5m-3-2 5-1"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2h6v5H9zM8 11h8m-8 5h6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V5q0-1 2-1h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 10h20"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></symbol>
+  <symbol id="palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c2 0 2.6-1.8 1.5-3.2S13 15 15 15h2c3 0 4-2 4-4 0-4.4-4-8-9-8Z"/><circle cx="7" cy="12" r=".8"/><circle cx="10" cy="8" r=".8"/><circle cx="15" cy="8" r=".8"/></symbol>
+</svg>
+<header>
+  <div class="top">
+    <div class="brand"><span><svg><use href="#cards"/></svg></span>Deck Review <small>JSONL</small></div>
+    <nav>
+      <button data-tab="review" class="active"><svg><use href="#cards"/></svg>抽卡质检台</button>
+      <button data-tab="labels"><svg><use href="#list"/></svg>已标注数据</button>
+      <button data-tab="sources"><svg><use href="#folder"/></svg>数据源管理</button>
+    </nav>
+    <div class="global"><span id="globalText">已抽 0/0 · 已标 0/0</span><progress id="globalBar" max="1" value="0"></progress></div>
+    <label class="who"><span id="avatar">D</span><input id="who" value="default" aria-label="标注员" placeholder="标注员"></label>
+    <details id="themePicker">
+      <summary aria-label="配色风格" title="配色风格"><svg aria-hidden="true"><use href="#palette"/></svg><span>配色</span></summary>
+      <div class="panel" id="themes" role="group" aria-label="配色风格"></div>
+    </details>
+  </div>
+</header>
+<main>
+<section id="review" class="layout">
+  <aside class="panel">
+    <form id="controls">
+      <div class="row"><h2><svg><use href="#sliders"/></svg>抽卡设置</h2><button type="reset" class="link">重置</button></div>
+      <label>抽卡模式<select name="mode">
+        <option value="coverage_deck">全覆盖无放回 · 推荐</option><option value="stratified_deck">分层均衡无放回</option>
+        <option value="shortest">最短优先</option><option value="longest">最长优先</option>
+        <option value="random">纯随机</option><option value="unannotated_priority">未标注优先</option>
+      </select></label>
+      <div>每批张数<div class="segments" id="counts"></div></div>
+      <hr>
+      <label>数据源文件<select name="source" id="sourceFilter"></select></label>
+      <label>分层标签<select name="stratum" id="layerFilter"></select></label>
+      <div class="pair">
+        <label>模态<select name="modality"><option value="all">全部</option><option value="image">含图片</option><option value="text">纯文本</option></select></label>
+        <label>长度 · tokens<select name="len_bucket"><option value="all">全部</option><option value="short">&lt; 512</option><option value="medium">512 – 2047</option><option value="long">≥ 2048</option><option value="very_long">≥ 8192</option></select></label>
+        <label>工具调用<select name="has_tools"><option value="">全部</option><option value="1">含工具</option><option value="0">无工具</option></select></label>
+        <label>思维链<select name="has_reasoning"><option value="">全部</option><option value="1">含推理</option><option value="0">无推理</option></select></label>
+      </div>
+      <input type="search" name="keyword" placeholder="搜索关键词或样本 ID" aria-label="搜索关键词或样本 ID">
+      <label class="check"><input type="checkbox" name="exclude" checked>跳过已标注样本</label>
+      <button class="primary draw" id="draw"><svg><use href="#cards"/></svg>抽卡 · 换一批 <kbd>R</kbd></button>
+    </form>
+  </aside>
+  <div class="work">
+    <div class="panel metrics">
+      <div>总样本池<strong id="total">0</strong></div>
+      <div>筛选匹配<strong id="matched">0</strong></div>
+      <div class="coverage"><div class="row"><span id="cycle">本轮覆盖</span><b id="rate">0%</b></div><progress id="bar" max="1" value="0"></progress></div>
+      <div>剩余未抽<strong id="left">0</strong></div>
+      <button id="reshuffle"><svg><use href="#refresh"/></svg>新一轮洗牌</button>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div class="row rail" id="rail" hidden>
+      <div class="inline"><button id="prev" aria-label="上一张 K">‹</button><b id="position"></b><button id="next" aria-label="下一张 J">›</button><div id="dots"></div></div>
+      <small><kbd>J</kbd> / <kbd>K</kbd> 切卡　<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 标注</small>
+    </div>
+    <div id="stage"></div>
+    <div class="panel empty" id="empty">
+      <svg viewBox="0 0 240 155" class="art" aria-hidden="true">
+        <g fill="var(--surface)" stroke="var(--outline)" stroke-width="1.5">
+          <rect x="47" y="31" width="80" height="107" rx="10" transform="rotate(-23 87 84)"/>
+          <rect x="110" y="31" width="80" height="107" rx="10" transform="rotate(23 150 84)"/>
+          <rect x="76" y="14" width="88" height="119" rx="11" stroke="currentColor" fill="var(--tint)"/>
+          <path d="M89 29h14m-14 6h8m38 84h14m-8-6h8M28 24v14m-7-7h14m162-15v20m-10-10h20" stroke="currentColor"/>
+          <path d="M120 48q4 21 22 25-18 4-22 25-4-21-22-25 18-4 22-25" stroke="none" fill="currentColor"/>
+        </g>
+      </svg>
+      <h1 id="emptyTitle">准备开始质检</h1>
+      <p id="emptyText"></p>
+      <button class="primary" id="start">添加数据源</button>
+    </div>
+  </div>
+</section>
+<section id="labels" hidden>
+  <div class="row heading"><h1>已标注数据总览</h1><span class="muted">包含已停用的数据源</span></div>
+  <div class="panel metrics" id="summary"></div>
+  <div class="panel block">
+    <form class="filters" id="search">
+      <select name="verdict" aria-label="结论"><option value="">全部结论</option><option value="pass">合格</option><option value="flag">待议</option><option value="reject">剔除</option></select>
+      <select name="tag" id="tagFilter" aria-label="标签"></select>
+      <select name="source_id" id="labelSource" aria-label="文件"></select>
+      <select name="stratum" id="labelLayer" aria-label="分层"></select>
+      <input type="search" name="q" placeholder="ID、摘要、标签、备注" aria-label="搜索标注">
+      <select name="sort" aria-label="排序"><option value="latest">最新标注</option><option value="source">源行号</option></select>
+      <button>查询</button>
+    </form>
+    <div class="row exports">
+      <div class="inline">筛选结果清单 <a data-fmt="json">JSON</a><a data-fmt="csv">CSV</a><a data-fmt="jsonl">JSONL</a></div>
+      <div class="inline">全库原数据<select id="dataset" aria-label="原数据筛选"><option value="pass_only">仅合格</option><option value="exclude_reject">排除剔除</option><option value="flag_only">仅待议</option><option value="reject_only">仅剔除</option></select><a id="download">导出 JSONL ↓</a></div>
+    </div>
+    <div id="items"></div>
+    <div class="row pager"><span id="stats"></span><div class="inline"><button id="back">上一页</button><span id="page"></span><button id="forward">下一页</button></div></div>
+  </div>
+</section>
+<section id="sources" hidden>
+  <div class="row heading"><h1>数据源管理</h1><span class="muted" id="sourceCount"></span></div>
+  <div class="imports">
+    <form id="scan" class="panel block"><h2><svg><use href="#folder"/></svg>扫描本地目录</h2>
+      <input id="directory" placeholder="服务器目录路径，例如 /data/cleaned" required aria-label="目录路径">
+      <div class="row"><label class="check"><input id="recursive" type="checkbox" checked>递归扫描</label><button class="primary">扫描并建立索引</button></div>
+    </form>
+    <label id="drop" class="panel block"><svg><use href="#upload"/></svg><b>拖拽文件至此，或<span class="link"> 点击上传</span></b>
+      <span>支持多个 .jsonl 文件，副本存入工作区</span><input type="file" id="files" accept=".jsonl" multiple>
+    </label>
+  </div>
+  <p id="importStatus" role="status"></p>
+  <div class="panel block"><h2>已纳管文件</h2><div class="scroll">
+    <table><thead><tr><th>文件名</th><th>来源</th><th>样本数</th><th>大小</th><th>本轮覆盖</th><th>已标注</th><th>合格率</th><th>启用</th><th>操作</th></tr></thead><tbody id="fileRows"></tbody></table>
+  </div></div>
+  <details class="panel block"><summary>各分层覆盖进度</summary><div id="layers"></div></details>
+</section>
+</main>
+<dialog id="lightbox"><button aria-label="关闭">×</button><img alt="图片预览"></dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

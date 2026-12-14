@@ -1,0 +1,43 @@
+# Internal design notes and local drafts
+[Dd][Ee][Ss][Ii][Gg][Nn]*.md
+*设计文档*.md
+/docs/private/
+
+# Review data, including custom workspaces and SQLite sidecar files
+/workspace/
+/data/
+/exports/
+uploads/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.[jJ][sS][oO][nN][lL]
+*.jsonl.gz
+annotations*.json
+annotations*.csv
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.flaskenv
+*.pem
+*.key
+
+# Python environments, caches and test output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local tools and logs
+.idea/
+.vscode/
+.DS_Store
+*.log
